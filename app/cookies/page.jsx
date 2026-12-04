@@ -45,7 +45,7 @@ export default function CookiesPage() {
 
   const saveCookies = async (cookies) => {
     try {
-      setIsCapturing(true)
+      setIsCapturing(false)
       setMessage('Salvando cookies...')
 
       const response = await fetch('/api/capture-cookies', {
@@ -58,7 +58,7 @@ export default function CookiesPage() {
         const data = await response.json()
         setCookieCount(data.count)
         setStatus('success')
-        setMessage(`✓ ${data.count} cookies capturados automaticamente!`)
+        setMessage(`✓ ${data.count} cookies capturados com sucesso!`)
         setManualCookies('')
         setTimeout(checkCookiesStatus, 1000)
       } else {
@@ -67,19 +67,17 @@ export default function CookiesPage() {
     } catch (err) {
       setStatus('error')
       setMessage(`❌ ${err.message}`)
-    } finally {
-      setIsCapturing(false)
     }
   }
 
   const handleAutoCapture = () => {
     setIsCapturing(true)
     setStatus('loading')
-    setMessage('Abrindo suryadental... Faça login e aguarde a captura automática')
+    setMessage('Abrindo suryadental... Faça login e clique no botão para capturar')
 
-    // Abre popup com página de captura
-    const popupWidth = 800
-    const popupHeight = 600
+    // Abre popup
+    const popupWidth = 1000
+    const popupHeight = 700
     const left = window.screenX + (window.outerWidth - popupWidth) / 2
     const top = window.screenY + (window.outerHeight - popupHeight) / 2
 
@@ -98,7 +96,7 @@ export default function CookiesPage() {
       try {
         cookies = JSON.parse(manualCookies)
       } catch {
-        throw new Error('JSON inválido. Copie exatamente como apresentado.')
+        throw new Error('JSON inválido.')
       }
 
       if (!cookies || typeof cookies !== 'object' || Object.keys(cookies).length === 0) {
@@ -146,7 +144,7 @@ export default function CookiesPage() {
                 Cookies Não Configurados
               </div>
               <div style={{ color: '#94a3b8', marginTop: '0.5rem' }}>
-                Clique no botão abaixo para capturar automaticamente
+                Clique no botão para capturar automaticamente
               </div>
             </>
           )}
@@ -174,7 +172,7 @@ export default function CookiesPage() {
           )}
         </div>
 
-        {/* Botão Automático Principal */}
+        {/* Botão Automático */}
         <button
           onClick={handleAutoCapture}
           disabled={isCapturing}
@@ -189,12 +187,12 @@ export default function CookiesPage() {
         >
           {isCapturing ? (
             <>
-              <span className="spinner"></span>Capturando...
+              <span className="spinner"></span>Abrindo suryadental...
             </>
           ) : status === 'success' ? (
             '🔄 Atualizar Cookies'
           ) : (
-            '🤖 Capturar Cookies Automaticamente'
+            '📱 Abrir Suryadental & Capturar'
           )}
         </button>
 
@@ -211,7 +209,7 @@ export default function CookiesPage() {
         {/* Modo Manual */}
         <div style={{ marginBottom: '2rem' }}>
           <h3 style={{ color: '#f1f5f9', marginBottom: '1rem', fontSize: '1rem' }}>
-            📋 Modo Manual (Se o automático não funcionar)
+            📋 Modo Manual
           </h3>
 
           <label style={{ display: 'block', marginBottom: '0.5rem', color: '#cbd5e1', fontSize: '0.9rem' }}>
@@ -220,11 +218,11 @@ export default function CookiesPage() {
           <textarea
             value={manualCookies}
             onChange={(e) => setManualCookies(e.target.value)}
-            placeholder={'{\n  "PHPSESSID": "abc123...",\n  "dataservices_customer_id": "xyz..."\n}'}
+            placeholder={'{\n  "PHPSESSID": "...",\n  "dataservices_customer_id": "..."\n}'}
             style={{
               fontFamily: 'monospace',
               fontSize: '0.9rem',
-              minHeight: '120px',
+              minHeight: '100px',
               marginBottom: '1rem'
             }}
           />
@@ -263,17 +261,6 @@ export default function CookiesPage() {
         }}>
           ← Voltar ao Dashboard
         </Link>
-      </div>
-
-      {/* Info */}
-      <div className="card" style={{ maxWidth: '700px', margin: '2rem auto 0' }}>
-        <h3 style={{ marginBottom: '1rem' }}>❓ Como Funciona?</h3>
-        <p style={{ color: '#cbd5e1', marginBottom: '1rem' }}>
-          O modo <strong>automático</strong> abre uma janela do suryadental.com.br. Após fazer login, os cookies são capturados automaticamente e salvos. Nenhum comando, cópia ou cola necessário!
-        </p>
-        <p style={{ color: '#94a3b8', fontSize: '0.9rem' }}>
-          💡 Se o automático não funcionar (bloqueado pelo navegador), use o modo manual como fallback.
-        </p>
       </div>
     </main>
   )
