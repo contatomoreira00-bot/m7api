@@ -21,13 +21,18 @@ Classificacao:
     - falha de rede  -> ERROR
 
 Autenticacao:
-    - Requer PHPSESSID do suryadental.com.br
-    - Funcao _capture_suryadental_cookies() abre navegador para capturar
+    - Requer cookies de sessao do suryadental.com.br (PHPSESSID e outros).
+    - Ambiente serverless (Vercel) nao tem display nem terminal interativo,
+      entao os cookies NAO sao capturados aqui: vem prontos da variavel de
+      ambiente SURYADENTAL_COOKIES (JSON: {"PHPSESSID": "...", ...}).
+    - Para capturar os cookies, rode LOCALMENTE (fora do deploy) o script
+      scripts/capture_suryadental_cookies.py (usa Playwright, abre navegador,
+      voce faz login, e ele imprime o JSON pronto para colar na Vercel).
 """
 from __future__ import annotations
 
-import http.cookiejar
 import json
+import os
 import time as _time
 from typing import Any, Dict, Optional, Tuple
 
@@ -38,68 +43,40 @@ from .gateway_factory import register_gateway
 
 SURYADENTAL_GRAPHQL_URL = "https://www.suryadental.com.br/graphql"
 
-# Conexao reaproveitada (keep-alive). Sem cookies da politica: vem de suryadental
+# Conexao reaproveitada (keep-alive).
 _SESSION = requests.Session()
 
 RAW_RESPONSE_LIMIT = 4000
 
-# Cookies capturados do suryadental (principalmente PHPSESSID)
-_SURYADENTAL_COOKIES = {}
 
-
-def _capture_suryadental_cookies():
+def _load_suryadental_cookies() -> Dict[str, str]:
     """
-    Abre navegador para capturar cookies do suryadental.com.br.
-    Usuario faz login/aceita cookies/faz o necessario, depois pressiona Enter.
+    Le os cookies do suryadental da variavel de ambiente SURYADENTAL_COOKIES
+    (JSON). Sem a variavel (ou JSON invalido), levanta RuntimeError —
+    o cartao vira ERROR, nunca DIE por falta de credencial.
     """
+    raw = os.environ.get("SURYADENTAL_COOKIES", "")
+    if not raw:
+        raise RuntimeError(
+            "SURYADENTAL_COOKIES nao configurada. Capture os cookies com "
+            "scripts/capture_suryadental_cookies.py e cadastre na Vercel."
+        )
     try:
-        from playwright.sync_api import sync_playwright
-    except ImportError:
-        print("[pagarme] Playwright nao instalado. Instale com: pip install playwright")
-        return {}
+        cookies = json.loads(raw)
+    except json.JSONDecodeError as e:
+        raise RuntimeError(f"SURYADENTAL_COOKIES com JSON invalido: {e}")
 
-    print("\n[pagarme] Abrindo navegador para capturar cookies do suryadental...")
-    print("[pagarme] 1. Faca login no suryadental.com.br")
-    print("[pagarme] 2. Aceite cookies se solicitado")
-    print("[pagarme] 3. Pressione ENTER aqui quando terminar\n")
+    if not isinstance(cookies, dict) or not cookies:
+        raise RuntimeError("SURYADENTAL_COOKIES vazia ou em formato invalido")
 
-    with sync_playwright() as p:
-        browser = p.chromium.launch(headless=False)  # headless=False abre o navegador visivel
-        page = browser.new_page()
-        page.goto("https://www.suryadental.com.br")
-
-        # Aguarda usuario pressionar Enter no terminal
-        input("[pagarme] Aguardando... (pressione ENTER quando terminar no navegador)\n")
-
-        # Captura todos os cookies
-        cookies = page.context.cookies()
-        browser.close()
-
-        cookies_dict = {c['name']: c['value'] for c in cookies}
-        print(f"[pagarme] Capturados {len(cookies_dict)} cookies")
-
-        return cookies_dict
+    return cookies
 
 
-def _ensure_suryadental_cookies():
-    """Garante que temos cookies do suryadental (captura se necessario)."""
-    global _SURYADENTAL_COOKIES
-
-    if not _SURYADENTAL_COOKIES:
-        print("[pagarme] Cookies vazios, capturando do suryadental...")
-        _SURYADENTAL_COOKIES = _capture_suryadental_cookies()
-
-    if not _SURYADENTAL_COOKIES:
-        raise RuntimeError("Nao foi possivel capturar cookies do suryadental.com.br")
-
-
-def _get_tokenizer_url() -> str:
+def _get_tokenizer_url(cookies: Dict[str, str]) -> str:
     """
     Faz GET /graphql no suryadental para obter URL de tokenizacao da Mundipagg.
     Retorna: "https://api.mundipagg.com/core/v1/tokens?appId=pk_..."
     """
-    _ensure_suryadental_cookies()
-
     query = """query getPagarmeCardTokenizerUrl {
         getPagarmeCardTokenizerUrl
     }"""
@@ -108,7 +85,7 @@ def _get_tokenizer_url() -> str:
         response = _SESSION.post(
             SURYADENTAL_GRAPHQL_URL,
             json={"query": query},
-            cookies=_SURYADENTAL_COOKIES,
+            cookies=cookies,
             timeout=10,
         )
         response.raise_for_status()
@@ -161,13 +138,11 @@ def _tokenize_card(card_hash_url: str, numero: str, mes: str, ano: str, cvv: str
         raise RuntimeError(f"Erro ao tokenizar cartao: {e}")
 
 
-def _save_customer_card(card_hash: str) -> Tuple[str, str]:
+def _save_customer_card(card_hash: str, cookies: Dict[str, str]) -> Tuple[str, str]:
     """
     Faz POST /graphql SaveCustomerCard mutation no suryadental.
     Retorna: (status: "live"/"die", mensagem)
     """
-    _ensure_suryadental_cookies()
-
     mutation = """mutation SaveCustomerCard($input: SaveCustomerCardInput!) {
         saveCustomerCard(input: $input) {
             success
@@ -191,7 +166,7 @@ def _save_customer_card(card_hash: str) -> Tuple[str, str]:
         response = _SESSION.post(
             SURYADENTAL_GRAPHQL_URL,
             json={"query": mutation, "variables": variables},
-            cookies=_SURYADENTAL_COOKIES,
+            cookies=cookies,
             timeout=10,
         )
         response.raise_for_status()
@@ -274,15 +249,18 @@ class PagarmeGateway(BaseGateway):
         print(f"[{self.name}] Processando cartao: {masked}")
 
         try:
+            # 0. Carrega cookies de sessao (variavel de ambiente)
+            cookies = _load_suryadental_cookies()
+
             # 1. Obtem URL de tokenizador
-            tokenizer_url = _get_tokenizer_url()
+            tokenizer_url = _get_tokenizer_url(cookies)
 
             # 2. Tokeniza cartao
             card_hash = _tokenize_card(tokenizer_url, numero, mes, ano, cvv)
             print(f"[{self.name}] Token obtido: {card_hash[:20]}...")
 
             # 3. Valida com SaveCustomerCard
-            status, mensagem = _save_customer_card(card_hash)
+            status, mensagem = _save_customer_card(card_hash, cookies)
 
             return {
                 "status": status.upper(),
@@ -337,3 +315,16 @@ class PagarmeGateway(BaseGateway):
             "tempo_ms": round((_time.time() - start) * 1000, 2),
             "gateway": self.name,
         }
+
+    # ------------------------------------------------------------------ #
+    # Metodos abstratos do BaseGateway — nao usados (execute() e todo
+    # sobrescrito acima, fluxo proprio via suryadental), mas exigidos
+    # pelo contrato da classe abstrata.
+    # ------------------------------------------------------------------ #
+    def prepare_request(
+        self, data: str
+    ) -> Tuple[Optional[Dict[str, Any]], Dict[str, str]]:
+        raise NotImplementedError("pagarme usa execute() proprio, nao prepare_request")
+
+    def analyze_response(self, response: requests.Response) -> Tuple[str, str]:
+        raise NotImplementedError("pagarme usa execute() proprio, nao analyze_response")
