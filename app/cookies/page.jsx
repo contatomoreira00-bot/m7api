@@ -13,10 +13,8 @@ export default function CookiesPage() {
   useEffect(() => {
     checkCookiesStatus()
 
-    // Listen para mensagens do popup
     const handleMessage = (event) => {
       if (event.origin !== window.location.origin) return
-
       if (event.data.type === 'COOKIES_CAPTURED') {
         const cookies = event.data.cookies
         saveCookies(cookies)
@@ -41,6 +39,62 @@ export default function CookiesPage() {
     } catch (err) {
       setStatus('idle')
     }
+  }
+
+  const parseCookies = (input) => {
+    // Tenta múltiplos formatos
+
+    // 1. Já é JSON?
+    try {
+      const json = JSON.parse(input)
+      if (typeof json === 'object' && json !== null) {
+        return json
+      }
+    } catch (e) {
+      // Não é JSON, tenta outros formatos
+    }
+
+    // 2. Formato de lista (name\tvalue ou name: value)
+    const cookies = {}
+    const lines = input.split('\n').filter(line => line.trim())
+
+    for (const line of lines) {
+      // Tira espaços extras
+      const trimmed = line.trim()
+
+      // Pula linhas vazias ou que começam com "domain", "path", etc
+      if (!trimmed || trimmed.startsWith('domain') || trimmed.startsWith('expires') ||
+          trimmed.startsWith('httpOnly') || trimmed.startsWith('path') ||
+          trimmed.startsWith('samesite') || trimmed.startsWith('secure') ||
+          trimmed.startsWith('value') || trimmed.startsWith('expires')) {
+        continue
+      }
+
+      // Detecta formato: "name\tvalue" ou "name  value" (tabs ou múltiplos espaços)
+      const tabMatch = trimmed.match(/^([^\t]+)\t(.+)$/)
+      if (tabMatch) {
+        const [, name, value] = tabMatch
+        cookies[name.trim()] = value.trim().replace(/^"(.*)"$/, '$1')
+        continue
+      }
+
+      // Detecta formato com múltiplos espaços
+      const spaceMatch = trimmed.match(/^([^\s]+)\s{2,}(.+)$/)
+      if (spaceMatch) {
+        const [, name, value] = spaceMatch
+        cookies[name.trim()] = value.trim().replace(/^"(.*)"$/, '$1')
+        continue
+      }
+
+      // Detecta formato: name=value (cookie string)
+      const equalMatch = trimmed.match(/^([^=]+)=(.+)$/)
+      if (equalMatch && !trimmed.includes('domain') && !trimmed.includes('path')) {
+        const [, name, value] = equalMatch
+        cookies[name.trim()] = decodeURIComponent(value.trim())
+      }
+    }
+
+    return Object.keys(cookies).length > 0 ? cookies : null
   }
 
   const saveCookies = async (cookies) => {
@@ -75,7 +129,6 @@ export default function CookiesPage() {
     setStatus('loading')
     setMessage('Abrindo suryadental... Faça login e clique no botão para capturar')
 
-    // Abre popup
     const popupWidth = 1000
     const popupHeight = 700
     const left = window.screenX + (window.outerWidth - popupWidth) / 2
@@ -90,17 +143,22 @@ export default function CookiesPage() {
 
   const handleSaveManualCookies = async () => {
     try {
-      setMessage('Validando e salvando cookies...')
-
-      let cookies
-      try {
-        cookies = JSON.parse(manualCookies)
-      } catch {
-        throw new Error('JSON inválido.')
+      if (!manualCookies.trim()) {
+        setStatus('error')
+        setMessage('❌ Cole os cookies para continuar')
+        return
       }
 
-      if (!cookies || typeof cookies !== 'object' || Object.keys(cookies).length === 0) {
-        throw new Error('Cookies vazios ou formato inválido')
+      setMessage('Analisando cookies...')
+
+      const cookies = parseCookies(manualCookies)
+
+      if (!cookies || Object.keys(cookies).length === 0) {
+        throw new Error(
+          'Formato não reconhecido. Cole no formato:\n' +
+          '• JSON: {"name":"value",...}\n' +
+          '• Lista: (como aparece no DevTools)'
+        )
       }
 
       await saveCookies(cookies)
@@ -144,7 +202,7 @@ export default function CookiesPage() {
                 Cookies Não Configurados
               </div>
               <div style={{ color: '#94a3b8', marginTop: '0.5rem' }}>
-                Clique no botão para capturar automaticamente
+                Use uma das opções abaixo
               </div>
             </>
           )}
@@ -165,7 +223,7 @@ export default function CookiesPage() {
               <div style={{ color: '#ef4444', fontSize: '1.2rem', fontWeight: 'bold' }}>
                 Erro
               </div>
-              <div style={{ color: '#94a3b8', marginTop: '0.5rem' }}>
+              <div style={{ color: '#94a3b8', marginTop: '0.5rem', fontSize: '0.9rem' }}>
                 {message}
               </div>
             </>
@@ -209,20 +267,20 @@ export default function CookiesPage() {
         {/* Modo Manual */}
         <div style={{ marginBottom: '2rem' }}>
           <h3 style={{ color: '#f1f5f9', marginBottom: '1rem', fontSize: '1rem' }}>
-            📋 Modo Manual
+            📋 Colar Cookies (qualquer formato)
           </h3>
 
           <label style={{ display: 'block', marginBottom: '0.5rem', color: '#cbd5e1', fontSize: '0.9rem' }}>
-            Cole o JSON dos cookies:
+            Cole os cookies aqui (aceita múltiplos formatos):
           </label>
           <textarea
             value={manualCookies}
             onChange={(e) => setManualCookies(e.target.value)}
-            placeholder={'{\n  "PHPSESSID": "...",\n  "dataservices_customer_id": "..."\n}'}
+            placeholder={'Cole aqui:\n• JSON: {"PHPSESSID":"...", ...}\n• Lista: (como no DevTools)\n• Cookie string: name=value;name=value'}
             style={{
               fontFamily: 'monospace',
-              fontSize: '0.9rem',
-              minHeight: '100px',
+              fontSize: '0.85rem',
+              minHeight: '120px',
               marginBottom: '1rem'
             }}
           />
@@ -231,9 +289,8 @@ export default function CookiesPage() {
             <button
               onClick={handleSaveManualCookies}
               style={{ flex: 1 }}
-              disabled={!manualCookies.trim()}
             >
-              ✓ Salvar
+              ✓ Salvar Cookies
             </button>
             <button
               onClick={() => setManualCookies('')}
