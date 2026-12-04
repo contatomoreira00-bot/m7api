@@ -6,6 +6,24 @@ function formatCookies(cookieObj) {
     .join('; ')
 }
 
+function getBrowserHeaders(additionalHeaders = {}) {
+  return {
+    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+    'Accept': 'application/json',
+    'Accept-Language': 'pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7',
+    'Accept-Encoding': 'gzip, deflate, br',
+    'Cache-Control': 'no-cache',
+    'Pragma': 'no-cache',
+    'Sec-Fetch-Dest': 'empty',
+    'Sec-Fetch-Mode': 'cors',
+    'Sec-Fetch-Site': 'same-origin',
+    'Sec-Ch-Ua': '"Not_A Brand";v="8", "Chromium";v="120"',
+    'Sec-Ch-Ua-Mobile': '?0',
+    'Sec-Ch-Ua-Platform': '"Windows"',
+    ...additionalHeaders,
+  }
+}
+
 async function fetchJson(etapa, url, options) {
   const res = await fetch(url, options)
   const text = await res.text()
@@ -26,8 +44,12 @@ async function getTokenizerUrl(cookies) {
   const data = await fetchJson('Suryadental (tokenizador)', SURYADENTAL_GRAPHQL_URL, {
     method: 'POST',
     headers: {
-      'Content-Type': 'application/json',
-      'Cookie': formatCookies(cookies),
+      ...getBrowserHeaders({
+        'Content-Type': 'application/json',
+        'Referer': 'https://www.suryadental.com.br/',
+        'Origin': 'https://www.suryadental.com.br',
+        'Cookie': formatCookies(cookies),
+      }),
     },
     body: JSON.stringify({ query }),
   })
@@ -84,8 +106,12 @@ async function saveCustomerCard(cardHash, cookies) {
   const data = await fetchJson('Suryadental (SaveCustomerCard)', SURYADENTAL_GRAPHQL_URL, {
     method: 'POST',
     headers: {
-      'Content-Type': 'application/json',
-      'Cookie': formatCookies(cookies),
+      ...getBrowserHeaders({
+        'Content-Type': 'application/json',
+        'Referer': 'https://www.suryadental.com.br/',
+        'Origin': 'https://www.suryadental.com.br',
+        'Cookie': formatCookies(cookies),
+      }),
     },
     body: JSON.stringify({
       query: mutation,
