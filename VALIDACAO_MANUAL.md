@@ -26,6 +26,21 @@ Como o navegador que abre é o mesmo onde você vai resolver o reCAPTCHA manualm
 nele também é manual — não precisa copiar cookies do DevTools. O script abre o site, pausa, você
 loga normalmente (usuário e senha, ou Google, como preferir), e aperta Enter para continuar.
 
+## Login persistente entre execuções
+
+O script usa um **perfil de navegador salvo em disco**, na pasta `.browser-profile/` ao lado do
+script (criada automaticamente, nunca commitada no git). Isso significa:
+
+- **Primeira vez**: pede para você logar manualmente, como sempre.
+- **Próximas vezes**: ele mesmo verifica se a sessão salva ainda está logada (acessando
+  `/account/cards` e checando se não caiu na tela de login). Se estiver, pula direto para os
+  cartões, sem pedir login de novo.
+- Se a sessão expirar (cookie vencido, logout), ele detecta e volta a pedir login manual —
+  automaticamente, sem você precisar apagar nada.
+
+Se quiser forçar um login do zero (por exemplo, para trocar de conta), apague a pasta
+`.browser-profile/` antes de rodar o script.
+
 ## Fluxo (baseado nas suas capturas de tela)
 
 1. Abre `https://www.suryadental.com.br/` — você faz login manualmente, aperta Enter no terminal

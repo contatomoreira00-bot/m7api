@@ -9,3 +9,8 @@ dist/
 build/
 .next/
 out/
+
+# Perfil local do navegador do script de validação manual
+# (cookies de sessão de login — nunca deve ser commitado)
+.browser-profile/
+resultados-*.json

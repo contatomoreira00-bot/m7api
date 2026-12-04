@@ -18,10 +18,14 @@
  */
 
 const fs = require('fs')
+const path = require('path')
 const readline = require('readline')
 const { chromium } = require('playwright')
 
 const CARDS_URL = 'https://www.suryadental.com.br/account/cards'
+// Perfil persistente: guarda cookies/sessão em disco entre execuções do
+// script, para não precisar logar de novo toda vez que rodar.
+const PROFILE_DIR = path.join(__dirname, '.browser-profile')
 
 const rl = readline.createInterface({
   input: process.stdin,
@@ -127,6 +131,21 @@ async function fillFieldByLabel(page, labelText, value) {
   await fallback.fill(value, { timeout: 5000 })
 }
 
+async function checkLoggedIn(page) {
+  try {
+    await page.goto(CARDS_URL, { waitUntil: 'domcontentloaded', timeout: 30000 })
+    const url = page.url()
+    if (/login|signin|account\/login/i.test(url)) return false
+    const hasCardsHeading = await page
+      .getByText('Meus cartões', { exact: false })
+      .isVisible()
+      .catch(() => false)
+    return hasCardsHeading
+  } catch {
+    return false
+  }
+}
+
 async function main() {
   console.log('🚀 Validador Manual de Cartões — suryadental.com.br/account/cards')
   console.log('═'.repeat(60))
@@ -144,15 +163,21 @@ async function main() {
   }
   console.log(`\n✓ ${cards.length} cartão(ões) para validar`)
 
-  console.log('\n⏳ Abrindo navegador...')
-  const browser = await chromium.launch({ headless: false })
-  const context = await browser.newContext()
-  const page = await context.newPage()
+  console.log('\n⏳ Abrindo navegador (perfil salvo em .browser-profile/)...')
+  const isFirstRun = !fs.existsSync(PROFILE_DIR)
+  const context = await chromium.launchPersistentContext(PROFILE_DIR, { headless: false })
+  const page = context.pages()[0] || (await context.newPage())
 
-  await page.goto('https://www.suryadental.com.br/', { waitUntil: 'domcontentloaded', timeout: 30000 })
+  const alreadyLoggedIn = await checkLoggedIn(page)
 
-  console.log('\n  👉 Faça login normalmente na janela do navegador que abriu.')
-  await waitForEnter('  Quando estiver logado, pressione Enter aqui para continuar...\n')
+  if (!alreadyLoggedIn) {
+    await page.goto('https://www.suryadental.com.br/', { waitUntil: 'domcontentloaded', timeout: 30000 })
+    console.log('\n  👉 Faça login normalmente na janela do navegador que abriu.')
+    console.log('     (da próxima vez que rodar o script, isso fica salvo e não será pedido de novo)')
+    await waitForEnter('  Quando estiver logado, pressione Enter aqui para continuar...\n')
+  } else {
+    console.log('  ✓ Sessão salva reconhecida, login não é necessário.')
+  }
 
   rl.close()
 
@@ -173,7 +198,7 @@ async function main() {
       }
     }
   } finally {
-    await browser.close()
+    await context.close()
   }
 
   console.log('\n\n📊 RESULTADOS:')
