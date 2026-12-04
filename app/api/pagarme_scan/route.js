@@ -6,12 +6,24 @@ function formatCookies(cookieObj) {
     .join('; ')
 }
 
+async function fetchJson(etapa, url, options) {
+  const res = await fetch(url, options)
+  const text = await res.text()
+  try {
+    return JSON.parse(text)
+  } catch {
+    const tipo = res.headers.get('content-type') || 'sem content-type'
+    const inicio = text.slice(0, 120).replace(/\s+/g, ' ')
+    throw new Error(`${etapa}: HTTP ${res.status} (${tipo}) não retornou JSON: ${inicio}`)
+  }
+}
+
 async function getTokenizerUrl(cookies) {
   const query = `query getPagarmeCardTokenizerUrl {
     getPagarmeCardTokenizerUrl
   }`
 
-  const response = await fetch(SURYADENTAL_GRAPHQL_URL, {
+  const data = await fetchJson('Suryadental (tokenizador)', SURYADENTAL_GRAPHQL_URL, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -20,7 +32,6 @@ async function getTokenizerUrl(cookies) {
     body: JSON.stringify({ query }),
   })
 
-  const data = await response.json()
   const url = data?.data?.getPagarmeCardTokenizerUrl
 
   if (!url) {
@@ -42,13 +53,12 @@ async function tokenizeCard(tokenizerUrl, numero, mes, ano, cvv) {
     },
   }
 
-  const response = await fetch(tokenizerUrl, {
+  const data = await fetchJson('Mundipagg (tokenização)', tokenizerUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   })
 
-  const data = await response.json()
   const cardHash = data?.id
 
   if (!cardHash) {
@@ -71,7 +81,7 @@ async function saveCustomerCard(cardHash, cookies) {
     }
   }`
 
-  const response = await fetch(SURYADENTAL_GRAPHQL_URL, {
+  const data = await fetchJson('Suryadental (SaveCustomerCard)', SURYADENTAL_GRAPHQL_URL, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -88,7 +98,6 @@ async function saveCustomerCard(cardHash, cookies) {
     }),
   })
 
-  const data = await response.json()
   const result = data?.data?.saveCustomerCard
 
   if (!result) {
