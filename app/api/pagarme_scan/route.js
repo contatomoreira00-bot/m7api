@@ -173,10 +173,12 @@ async function validateCard_scan(linha) {
       tempo_ms: Date.now() - start,
     }
   } catch (err) {
+    const errorMsg = err?.message || err?.toString?.() || 'Erro desconhecido'
+    console.error(`❌ Erro ao validar ${linha}: ${errorMsg}`, err)
     return {
       linha,
       status: 'ERROR',
-      mensagem: err.message || 'Erro ao validar',
+      mensagem: errorMsg || 'Erro ao validar cartão',
       tempo_ms: Date.now() - start,
     }
   }
