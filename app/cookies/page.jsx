@@ -82,7 +82,9 @@ export default function CookiesPage() {
       if (tabMatch) {
         const [, name, value] = tabMatch
         const cookieName = name.trim()
-        const cookieValue = value.trim().replace(/^"(.*)"$/, '$1')
+        let cookieValue = value.trim()
+        // Remove aspas duplas ou simples externas
+        cookieValue = cookieValue.replace(/^["'](.+)["']$/, '$1')
         if (cookieName && cookieValue) {
           cookies[cookieName] = cookieValue
         }
@@ -94,7 +96,9 @@ export default function CookiesPage() {
       if (spaceMatch) {
         const [, name, value] = spaceMatch
         const cookieName = name.trim()
-        const cookieValue = value.trim().replace(/^"(.*)"$/, '$1')
+        let cookieValue = value.trim()
+        // Remove aspas duplas ou simples externas
+        cookieValue = cookieValue.replace(/^["'](.+)["']$/, '$1')
         if (cookieName && cookieValue) {
           cookies[cookieName] = cookieValue
         }
