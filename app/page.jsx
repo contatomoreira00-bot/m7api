@@ -14,14 +14,17 @@ export default function Home() {
     checkCookies()
   }, [])
 
-  const checkCookies = async () => {
+  const getSavedCookies = () => {
     try {
-      const response = await fetch('/api/check-cookies')
-      const data = await response.json()
-      setCookiesConfigured(data.configured)
-    } catch (err) {
-      setCookiesConfigured(false)
+      const cookies = JSON.parse(localStorage.getItem('suryadental_cookies') || 'null')
+      return cookies && Object.keys(cookies).length > 0 ? cookies : null
+    } catch {
+      return null
     }
+  }
+
+  const checkCookies = () => {
+    setCookiesConfigured(getSavedCookies() !== null)
   }
 
   const parseCards = (input) => {
@@ -52,17 +55,24 @@ export default function Home() {
       return
     }
 
+    const cookies = getSavedCookies()
+    if (!cookies) {
+      setError('Cookies não configurados. Configure em /cookies')
+      return
+    }
+
     setLoading(true)
 
     try {
       const response = await fetch('/api/pagarme_scan', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ cards: cardList }),
+        body: JSON.stringify({ cards: cardList, cookies }),
       })
 
       if (!response.ok) {
-        throw new Error(`Erro: ${response.statusText}`)
+        const errData = await response.json().catch(() => ({}))
+        throw new Error(errData.error || `HTTP ${response.status}`)
       }
 
       const data = await response.json()

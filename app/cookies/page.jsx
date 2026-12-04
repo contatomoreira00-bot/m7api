@@ -27,25 +27,21 @@ export default function CookiesPage() {
     return () => window.removeEventListener('message', handleMessage)
   }, [])
 
-  const checkCookiesStatus = async () => {
+  const checkCookiesStatus = () => {
     try {
-      console.log('🔍 Verificando cookies...')
-      const response = await fetch('/api/check-cookies')
-      const data = await response.json()
+      const cookies = JSON.parse(localStorage.getItem('suryadental_cookies') || 'null')
+      const count = cookies ? Object.keys(cookies).length : 0
 
-      console.log('✓ Check response:', data)
-
-      if (data.configured && data.count) {
-        setCookieCount(data.count)
+      if (count > 0) {
+        setCookieCount(count)
         setStatus('success')
-        setMessage(`✓ ${data.count} cookies configurados`)
-        setDebug(`Cookies: PHPSESSID=${data.has?.PHPSESSID ? '✓' : '✗'}, dataservices_customer_id=${data.has?.dataservices_customer_id ? '✓' : '✗'}`)
+        setMessage(`✓ ${count} cookies configurados`)
+        setDebug(`Cookies: PHPSESSID=${cookies.PHPSESSID ? '✓' : '✗'}, dataservices_customer_id=${cookies.dataservices_customer_id ? '✓' : '✗'}`)
       } else {
         setStatus('idle')
         setDebug('Nenhum cookie configurado')
       }
     } catch (err) {
-      console.error('❌ Erro ao verificar:', err)
       setStatus('idle')
       setDebug(`Erro: ${err.message}`)
     }
@@ -126,41 +122,18 @@ export default function CookiesPage() {
     return null
   }
 
-  const saveCookies = async (cookies) => {
+  const saveCookies = (cookies) => {
     try {
-      console.log('💾 Salvando cookies...')
       setIsCapturing(false)
-      setMessage('Salvando cookies...')
+      localStorage.setItem('suryadental_cookies', JSON.stringify(cookies))
 
-      // Salva localmente primeiro
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('suryadental_cookies', JSON.stringify(cookies))
-        console.log('✓ Salvou em localStorage')
-      }
-
-      // Envia para API
-      const response = await fetch('/api/capture-cookies', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ cookies }),
-      })
-
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`)
-      }
-
-      const data = await response.json()
-      console.log('✓ API response:', data)
-
-      setCookieCount(data.count)
+      const count = Object.keys(cookies).length
+      setCookieCount(count)
       setStatus('success')
-      setMessage(`✓ ${data.count} cookies salvos com sucesso!`)
+      setMessage(`✓ ${count} cookies salvos neste navegador`)
       setManualCookies('')
-      setDebug(`Salvou: ${data.cookieNames?.join(', ') || 'vários'}...`)
-
-      setTimeout(checkCookiesStatus, 500)
+      setDebug(`Salvou: ${Object.keys(cookies).slice(0, 5).join(', ')}...`)
     } catch (err) {
-      console.error('❌ Erro ao salvar:', err)
       setStatus('error')
       setMessage(`❌ ${err.message}`)
       setDebug(`Erro: ${err.message}`)
