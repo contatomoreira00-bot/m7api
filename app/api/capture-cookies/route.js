@@ -37,9 +37,9 @@ export async function POST(request) {
 
     return Response.json({
       success: true,
-      count: Object.keys(storedCookies).length,
+      count: Object.keys(cookies).length,
       message: 'Cookies salvos com sucesso',
-      cookieNames: Object.keys(storedCookies).slice(0, 5),
+      cookieNames: Object.keys(cookies).slice(0, 5),
     })
   } catch (error) {
     console.error('❌ Erro capturado:', {
