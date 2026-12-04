@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 
 export default function Home() {
   const [cards, setCards] = useState('')
@@ -8,6 +9,23 @@ export default function Home() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [uploadMethod, setUploadMethod] = useState('paste')
+  const [cookiesConfigured, setCookiesConfigured] = useState(false)
+
+  // Verifica se cookies estão configurados
+  const checkCookies = async () => {
+    try {
+      const response = await fetch('/api/check-cookies')
+      const data = await response.json()
+      setCookiesConfigured(data.configured)
+    } catch (err) {
+      setCookiesConfigured(false)
+    }
+  }
+
+  // Verifica ao carregar
+  useState(() => {
+    checkCookies()
+  }, [])
 
   const parseCards = (input) => {
     return input
@@ -111,6 +129,20 @@ export default function Home() {
       <div className="header">
         <h1>🎯 ProjectZ M7 API</h1>
         <p>Dashboard de Validação de Cartões</p>
+        <div style={{ marginTop: '1rem' }}>
+          <Link href="/cookies" style={{
+            display: 'inline-block',
+            padding: '0.5rem 1rem',
+            background: cookiesConfigured ? '#10b981' : '#ef4444',
+            color: 'white',
+            borderRadius: '4px',
+            textDecoration: 'none',
+            fontSize: '0.9rem',
+            fontWeight: '500'
+          }}>
+            {cookiesConfigured ? '✓ Cookies Configurados' : '⚠️ Configurar Cookies'}
+          </Link>
+        </div>
       </div>
 
       <div className="container">
@@ -152,11 +184,13 @@ export default function Home() {
               </div>
             )}
 
-            <button type="submit" disabled={loading}>
+            <button type="submit" disabled={loading || !cookiesConfigured}>
               {loading ? (
                 <>
                   <span className="spinner"></span>Validando...
                 </>
+              ) : !cookiesConfigured ? (
+                '⚠️ Configure Cookies Primeiro'
               ) : (
                 '▶ Validar Cartões'
               )}
