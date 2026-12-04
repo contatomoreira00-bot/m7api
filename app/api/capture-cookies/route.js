@@ -1,4 +1,4 @@
-let storedCookies = {}
+import { setCookies } from '../cookies-storage.js'
 
 export async function POST(request) {
   try {
@@ -30,19 +30,10 @@ export async function POST(request) {
       }
     }
 
-    // Armazena em memória
-    storedCookies = { ...cookies }
+    // Armazena em memória compartilhada
+    setCookies(cookies)
 
-    // Também tenta salvar em processo env (pode não funcionar em produção)
-    try {
-      const jsonStr = JSON.stringify(cookies)
-      console.log(`💾 JSON.stringify OK (${jsonStr.length} bytes)`)
-      process.env.SURYADENTAL_COOKIES = jsonStr
-    } catch (e) {
-      console.log('⚠️  Não conseguiu salvar em process.env (normal em serverless):', e.message)
-    }
-
-    console.log('✅ Salvou', Object.keys(storedCookies).length, 'cookies em memória')
+    console.log('✅ Salvou', Object.keys(cookies).length, 'cookies em memória')
 
     return Response.json({
       success: true,
@@ -68,12 +59,14 @@ export async function POST(request) {
 }
 
 export async function GET(request) {
-  const count = Object.keys(storedCookies).length
+  const { getCookies } = await import('../cookies-storage.js')
+  const cookies = getCookies()
+  const count = cookies ? Object.keys(cookies).length : 0
   console.log('🔍 Checando: tem', count, 'cookies')
 
   return Response.json({
     configured: count > 0,
     count: count,
-    sample: count > 0 ? Object.keys(storedCookies)[0] : null
+    sample: count > 0 ? Object.keys(cookies)[0] : null
   })
 }
