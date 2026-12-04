@@ -123,56 +123,61 @@ export default function CookiesPage() {
       // Não é JSON
     }
 
-    // 2. Formato de lista (linha por linha)
+    // 2. Formato de tabela do DevTools (Application > Cookies) ou lista simples
     const cookies = {}
-    const lines = input.split('\n').filter(line => line.trim())
+    const lines = input.split('\n')
+    const META_KEYS = new Set(['domain', 'expires', 'httponly', 'path', 'samesite', 'secure', 'value'])
+    const stripQuotes = (v) => v.trim().replace(/^(["'])(.*)\1$/, '$2')
 
-    for (const line of lines) {
-      const trimmed = line.trim()
+    let pendingName = null
 
-      // Pula linhas de propriedade (domain, path, expires, etc)
-      if (!trimmed || /^(domain|expires|httpOnly|path|samesite|secure|value)/.test(trimmed)) {
-        continue
-      }
+    for (const rawLine of lines) {
+      const trimmed = rawLine.trim()
+      if (!trimmed) continue
 
-      // Detecta: "name\tvalue"
-      const tabMatch = trimmed.match(/^([^\t]+)\t(.+)$/)
+      let key = null
+      let value = ''
+
+      const tabMatch = trimmed.match(/^([^\t]+)\t+(.*)$/)
+      const spaceMatch = !tabMatch && trimmed.match(/^(\S+)\s{2,}(.+)$/)
+      const equalMatch = !tabMatch && !spaceMatch && trimmed.match(/^([^=]+)=(.+)$/)
+
       if (tabMatch) {
-        const [, name, value] = tabMatch
-        const cookieName = name.trim()
-        let cookieValue = value.trim()
-        // Remove aspas duplas ou simples externas
-        cookieValue = cookieValue.replace(/^["'](.+)["']$/, '$1')
-        if (cookieName && cookieValue) {
-          cookies[cookieName] = cookieValue
+        key = tabMatch[1].trim()
+        value = tabMatch[2].trim()
+      } else if (spaceMatch) {
+        key = spaceMatch[1].trim()
+        value = spaceMatch[2].trim()
+      } else if (equalMatch) {
+        key = equalMatch[1].trim()
+        value = decodeURIComponent(equalMatch[2].trim())
+      } else {
+        // Linha só com o nome (sem valor): provavelmente o início de um bloco
+        // "NomeDoCookie" seguido de domain/expires/.../value nas linhas seguintes
+        key = trimmed
+        value = ''
+      }
+
+      const keyLower = key.toLowerCase()
+
+      if (META_KEYS.has(keyLower)) {
+        if (keyLower === 'value' && pendingName) {
+          cookies[pendingName] = stripQuotes(value)
+          pendingName = null
         }
+        // domain/expires/httpOnly/path/samesite/secure: ignorados
         continue
       }
 
-      // Detecta: "name  value" (2+ espaços)
-      const spaceMatch = trimmed.match(/^([^\s]+)\s{2,}(.+)$/)
-      if (spaceMatch) {
-        const [, name, value] = spaceMatch
-        const cookieName = name.trim()
-        let cookieValue = value.trim()
-        // Remove aspas duplas ou simples externas
-        cookieValue = cookieValue.replace(/^["'](.+)["']$/, '$1')
-        if (cookieName && cookieValue) {
-          cookies[cookieName] = cookieValue
-        }
+      if (!value) {
+        // Nome de cookie sem valor na mesma linha: espera um bloco de metadata
+        // (domain, expires, ..., value) nas próximas linhas
+        pendingName = key
         continue
       }
 
-      // Detecta: "name=value"
-      const equalMatch = trimmed.match(/^([^=]+)=(.+)$/)
-      if (equalMatch && !trimmed.includes('domain') && !trimmed.includes('path')) {
-        const [, name, value] = equalMatch
-        const cookieName = name.trim()
-        const cookieValue = decodeURIComponent(value.trim())
-        if (cookieName && cookieValue && cookieValue.length > 0) {
-          cookies[cookieName] = cookieValue
-        }
-      }
+      cookies[key] = stripQuotes(value)
+      pendingName = null
     }
 
     if (Object.keys(cookies).length > 0) {

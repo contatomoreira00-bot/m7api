@@ -53,8 +53,11 @@ npx playwright install chromium
 node validate-cards-manual.js
 ```
 
-1. **Cole os cartões** (um por linha, formato `numero|mes|ano|cvv`)
-2. **Cole os cookies** (JSON, pegue em `/cookies` do dashboard)
+1. **Cole os cartões** (um por linha, formato `numero|mes|ano|cvv`), depois Enter numa
+   linha em branco para terminar
+2. **Cole os cookies** — aceita tanto JSON quanto a tabela copiada direto do DevTools
+   (aba Application > Cookies), com metadata (domain/expires/httpOnly/...) incluída.
+   Enter numa linha em branco para terminar
 3. O navegador abre **visível** (precisa ser assim para você resolver o captcha)
 4. Para cada cartão: preenche automaticamente → pausa para você clicar no reCAPTCHA →
    pressione Enter no terminal → script clica em "Adicionar cartão" → captura resultado
