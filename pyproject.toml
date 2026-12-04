@@ -1,5 +1,2 @@
 [build-system]
 requires = ["setuptools", "wheel"]
-
-[tool.vercel]
-entrypoint = "api.pagarme_scan:handler"
