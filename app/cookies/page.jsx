@@ -9,6 +9,7 @@ export default function CookiesPage() {
   const [cookieCount, setCookieCount] = useState(0)
   const [manualCookies, setManualCookies] = useState('')
   const [isCapturing, setIsCapturing] = useState(false)
+  const [debug, setDebug] = useState('')
 
   useEffect(() => {
     checkCookiesStatus()
@@ -17,6 +18,7 @@ export default function CookiesPage() {
       if (event.origin !== window.location.origin) return
       if (event.data.type === 'COOKIES_CAPTURED') {
         const cookies = event.data.cookies
+        console.log('📨 Recebeu do popup:', Object.keys(cookies).length, 'cookies')
         saveCookies(cookies)
       }
     }
@@ -27,104 +29,142 @@ export default function CookiesPage() {
 
   const checkCookiesStatus = async () => {
     try {
+      console.log('🔍 Verificando cookies...')
       const response = await fetch('/api/check-cookies')
       const data = await response.json()
+
+      console.log('✓ Check response:', data)
+
       if (data.configured && data.count) {
         setCookieCount(data.count)
         setStatus('success')
         setMessage(`✓ ${data.count} cookies configurados`)
+        setDebug(`Cookies: PHPSESSID=${data.has?.PHPSESSID ? '✓' : '✗'}, dataservices_customer_id=${data.has?.dataservices_customer_id ? '✓' : '✗'}`)
       } else {
         setStatus('idle')
+        setDebug('Nenhum cookie configurado')
       }
     } catch (err) {
+      console.error('❌ Erro ao verificar:', err)
       setStatus('idle')
+      setDebug(`Erro: ${err.message}`)
     }
   }
 
   const parseCookies = (input) => {
-    // Tenta múltiplos formatos
+    console.log('🔄 Analisando formato de cookies...')
 
     // 1. Já é JSON?
     try {
       const json = JSON.parse(input)
-      if (typeof json === 'object' && json !== null) {
+      if (typeof json === 'object' && json !== null && Object.keys(json).length > 0) {
+        console.log('✓ Detectado: JSON')
         return json
       }
     } catch (e) {
-      // Não é JSON, tenta outros formatos
+      // Não é JSON
     }
 
-    // 2. Formato de lista (name\tvalue ou name: value)
+    // 2. Formato de lista (linha por linha)
     const cookies = {}
     const lines = input.split('\n').filter(line => line.trim())
 
     for (const line of lines) {
-      // Tira espaços extras
       const trimmed = line.trim()
 
-      // Pula linhas vazias ou que começam com "domain", "path", etc
-      if (!trimmed || trimmed.startsWith('domain') || trimmed.startsWith('expires') ||
-          trimmed.startsWith('httpOnly') || trimmed.startsWith('path') ||
-          trimmed.startsWith('samesite') || trimmed.startsWith('secure') ||
-          trimmed.startsWith('value') || trimmed.startsWith('expires')) {
+      // Pula linhas de propriedade (domain, path, expires, etc)
+      if (!trimmed || /^(domain|expires|httpOnly|path|samesite|secure|value)/.test(trimmed)) {
         continue
       }
 
-      // Detecta formato: "name\tvalue" ou "name  value" (tabs ou múltiplos espaços)
+      // Detecta: "name\tvalue"
       const tabMatch = trimmed.match(/^([^\t]+)\t(.+)$/)
       if (tabMatch) {
         const [, name, value] = tabMatch
-        cookies[name.trim()] = value.trim().replace(/^"(.*)"$/, '$1')
+        const cookieName = name.trim()
+        const cookieValue = value.trim().replace(/^"(.*)"$/, '$1')
+        if (cookieName && cookieValue) {
+          cookies[cookieName] = cookieValue
+        }
         continue
       }
 
-      // Detecta formato com múltiplos espaços
+      // Detecta: "name  value" (2+ espaços)
       const spaceMatch = trimmed.match(/^([^\s]+)\s{2,}(.+)$/)
       if (spaceMatch) {
         const [, name, value] = spaceMatch
-        cookies[name.trim()] = value.trim().replace(/^"(.*)"$/, '$1')
+        const cookieName = name.trim()
+        const cookieValue = value.trim().replace(/^"(.*)"$/, '$1')
+        if (cookieName && cookieValue) {
+          cookies[cookieName] = cookieValue
+        }
         continue
       }
 
-      // Detecta formato: name=value (cookie string)
+      // Detecta: "name=value"
       const equalMatch = trimmed.match(/^([^=]+)=(.+)$/)
       if (equalMatch && !trimmed.includes('domain') && !trimmed.includes('path')) {
         const [, name, value] = equalMatch
-        cookies[name.trim()] = decodeURIComponent(value.trim())
+        const cookieName = name.trim()
+        const cookieValue = decodeURIComponent(value.trim())
+        if (cookieName && cookieValue && cookieValue.length > 0) {
+          cookies[cookieName] = cookieValue
+        }
       }
     }
 
-    return Object.keys(cookies).length > 0 ? cookies : null
+    if (Object.keys(cookies).length > 0) {
+      console.log('✓ Detectado: Lista -', Object.keys(cookies).length, 'cookies')
+      return cookies
+    }
+
+    console.log('❌ Nenhum formato reconhecido')
+    return null
   }
 
   const saveCookies = async (cookies) => {
     try {
+      console.log('💾 Salvando cookies...')
       setIsCapturing(false)
       setMessage('Salvando cookies...')
 
+      // Salva localmente primeiro
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('suryadental_cookies', JSON.stringify(cookies))
+        console.log('✓ Salvou em localStorage')
+      }
+
+      // Envia para API
       const response = await fetch('/api/capture-cookies', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ cookies }),
       })
 
-      if (response.ok) {
-        const data = await response.json()
-        setCookieCount(data.count)
-        setStatus('success')
-        setMessage(`✓ ${data.count} cookies capturados com sucesso!`)
-        setManualCookies('')
-        setTimeout(checkCookiesStatus, 1000)
-      } else {
-        throw new Error('Falha ao salvar cookies')
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`)
       }
+
+      const data = await response.json()
+      console.log('✓ API response:', data)
+
+      setCookieCount(data.count)
+      setStatus('success')
+      setMessage(`✓ ${data.count} cookies salvos com sucesso!`)
+      setManualCookies('')
+      setDebug(`Salvou: ${data.cookieNames?.join(', ') || 'vários'}...`)
+
+      setTimeout(checkCookiesStatus, 500)
     } catch (err) {
+      console.error('❌ Erro ao salvar:', err)
       setStatus('error')
       setMessage(`❌ ${err.message}`)
+      setDebug(`Erro: ${err.message}`)
     }
   }
 
   const handleAutoCapture = () => {
+    console.log('📱 Abrindo popup de captura...')
     setIsCapturing(true)
     setStatus('loading')
     setMessage('Abrindo suryadental... Faça login e clique no botão para capturar')
@@ -134,15 +174,22 @@ export default function CookiesPage() {
     const left = window.screenX + (window.outerWidth - popupWidth) / 2
     const top = window.screenY + (window.outerHeight - popupHeight) / 2
 
-    window.open(
+    const popup = window.open(
       '/cookies/capture',
       'suryadental_capture',
       `width=${popupWidth},height=${popupHeight},left=${left},top=${top}`
     )
+
+    if (!popup) {
+      setStatus('error')
+      setMessage('❌ Popup bloqueado pelo navegador')
+    }
   }
 
   const handleSaveManualCookies = async () => {
     try {
+      console.log('📝 Salvando cookies manuais...')
+
       if (!manualCookies.trim()) {
         setStatus('error')
         setMessage('❌ Cole os cookies para continuar')
@@ -161,10 +208,13 @@ export default function CookiesPage() {
         )
       }
 
+      console.log('✓ Parsed:', Object.keys(cookies).length, 'cookies')
       await saveCookies(cookies)
     } catch (err) {
+      console.error('❌ Erro:', err)
       setStatus('error')
       setMessage(`❌ ${err.message}`)
+      setDebug(`Erro ao processar: ${err.message}`)
     }
   }
 
@@ -228,6 +278,19 @@ export default function CookiesPage() {
               </div>
             </>
           )}
+
+          {debug && (
+            <div style={{
+              marginTop: '1rem',
+              paddingTop: '1rem',
+              borderTop: '1px solid #475569',
+              fontSize: '0.75rem',
+              color: '#64748b',
+              fontFamily: 'monospace'
+            }}>
+              {debug}
+            </div>
+          )}
         </div>
 
         {/* Botão Automático */}
@@ -271,12 +334,12 @@ export default function CookiesPage() {
           </h3>
 
           <label style={{ display: 'block', marginBottom: '0.5rem', color: '#cbd5e1', fontSize: '0.9rem' }}>
-            Cole os cookies aqui (aceita múltiplos formatos):
+            Cole os cookies aqui:
           </label>
           <textarea
             value={manualCookies}
             onChange={(e) => setManualCookies(e.target.value)}
-            placeholder={'Cole aqui:\n• JSON: {"PHPSESSID":"...", ...}\n• Lista: (como no DevTools)\n• Cookie string: name=value;name=value'}
+            placeholder={'Cole aqui:\n• JSON\n• Lista (como no DevTools)\n• Cookie string'}
             style={{
               fontFamily: 'monospace',
               fontSize: '0.85rem',
