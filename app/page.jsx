@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 
 export default function Home() {
@@ -8,10 +8,12 @@ export default function Home() {
   const [results, setResults] = useState([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
-  const [uploadMethod, setUploadMethod] = useState('paste')
   const [cookiesConfigured, setCookiesConfigured] = useState(false)
 
-  // Verifica se cookies estão configurados
+  useEffect(() => {
+    checkCookies()
+  }, [])
+
   const checkCookies = async () => {
     try {
       const response = await fetch('/api/check-cookies')
@@ -21,11 +23,6 @@ export default function Home() {
       setCookiesConfigured(false)
     }
   }
-
-  // Verifica ao carregar
-  useState(() => {
-    checkCookies()
-  }, [])
 
   const parseCards = (input) => {
     return input
@@ -69,9 +66,14 @@ export default function Home() {
       }
 
       const data = await response.json()
-      setResults(data.results || [])
+      const scanResults = data.results || []
 
-      if (data.results && data.results.length > 0) {
+      setResults(scanResults)
+
+      // Salva no localStorage
+      saveToLocalStorage(scanResults)
+
+      if (scanResults.length > 0) {
         setCards('')
       }
     } catch (err) {
@@ -81,18 +83,27 @@ export default function Home() {
     }
   }
 
-  const handleFileUpload = (e) => {
-    const file = e.target.files?.[0]
-    if (!file) return
+  const saveToLocalStorage = (scanResults) => {
+    try {
+      const history = JSON.parse(localStorage.getItem('scan_history') || '[]')
 
-    const reader = new FileReader()
-    reader.onload = (event) => {
-      const content = event.target?.result
-      if (typeof content === 'string') {
-        setCards(content)
+      const newScan = {
+        id: Date.now(),
+        timestamp: new Date().toISOString(),
+        results: scanResults,
+        count: scanResults.length,
+        live: scanResults.filter(r => r.status === 'LIVE').length,
+        die: scanResults.filter(r => r.status === 'DIE').length,
+        error: scanResults.filter(r => r.status === 'ERROR').length,
       }
+
+      history.unshift(newScan)
+      localStorage.setItem('scan_history', JSON.stringify(history.slice(0, 100))) // Mantém últimos 100
+
+      console.log('✅ Salvo no localStorage')
+    } catch (err) {
+      console.error('Erro ao salvar:', err)
     }
-    reader.readAsText(file)
   }
 
   const stats = {
@@ -138,9 +149,22 @@ export default function Home() {
             borderRadius: '4px',
             textDecoration: 'none',
             fontSize: '0.9rem',
-            fontWeight: '500'
+            fontWeight: '500',
+            marginRight: '1rem'
           }}>
             {cookiesConfigured ? '✓ Cookies Configurados' : '⚠️ Configurar Cookies'}
+          </Link>
+          <Link href="/dashboard" style={{
+            display: 'inline-block',
+            padding: '0.5rem 1rem',
+            background: '#3b82f6',
+            color: 'white',
+            borderRadius: '4px',
+            textDecoration: 'none',
+            fontSize: '0.9rem',
+            fontWeight: '500'
+          }}>
+            📊 Ver Histórico
           </Link>
         </div>
       </div>
@@ -150,39 +174,13 @@ export default function Home() {
           <h2>📤 Inserir Cartões</h2>
           <form onSubmit={handleSubmit}>
             <div className="form-group">
-              <label>Método:</label>
-              <select
-                value={uploadMethod}
-                onChange={(e) => setUploadMethod(e.target.value)}
-                style={{
-                  width: '100%',
-                  padding: '0.75rem',
-                  border: '1px solid #475569',
-                  borderRadius: '6px',
-                  background: '#0f172a',
-                  color: '#e2e8f0',
-                }}
-              >
-                <option value="paste">Colar Cartões</option>
-                <option value="file">Upload CSV/TXT</option>
-              </select>
+              <label>Cartões (um por linha, formato: número|mês|ano|cvv):</label>
+              <textarea
+                value={cards}
+                onChange={(e) => setCards(e.target.value)}
+                placeholder="4111111111111111|12|2025|123&#10;5555555555554444|06|2026|456"
+              />
             </div>
-
-            {uploadMethod === 'paste' ? (
-              <div className="form-group">
-                <label>Cartões (um por linha, formato: número|mês|ano|cvv):</label>
-                <textarea
-                  value={cards}
-                  onChange={(e) => setCards(e.target.value)}
-                  placeholder="4111111111111111|12|2025|123&#10;5555555555554444|06|2026|456"
-                />
-              </div>
-            ) : (
-              <div className="form-group">
-                <label>Selecione arquivo:</label>
-                <input type="file" onChange={handleFileUpload} accept=".csv,.txt" />
-              </div>
-            )}
 
             <button type="submit" disabled={loading || !cookiesConfigured}>
               {loading ? (
@@ -222,10 +220,10 @@ export default function Home() {
                   <div className="label">DIE</div>
                 </div>
               </div>
-              <button onClick={downloadResults} style={{ width: '100%' }}>
+              <button onClick={downloadResults} style={{ width: '100%', marginBottom: '1rem' }}>
                 ⬇ Baixar CSV
               </button>
-              <div className="success-message" style={{ marginTop: '1rem' }}>
+              <div className="success-message">
                 ✓ {stats.live} cartões válidos encontrados
               </div>
             </>
