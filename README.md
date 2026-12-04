@@ -4,45 +4,6 @@ API de validação de cartões via Pagarme/Mundipagg, usando suryadental.com.br
 como intermediário (a Mundipagg não valida — só tokeniza; quem valida de
 verdade é o backend do suryadental via GraphQL).
 
-## Projeto Vercel
-
-**URL**: `https://projectz-m7api.vercel.app`
-
-## Endpoints
-
-### POST /api/pagarme_scan
-
-Valida lista de cartões.
-
-**Request:**
-```json
-{
-    "cards": [
-        "4111111111111111|12|2025|123",
-        "5555555555554444|06|2026|456"
-    ]
-}
-```
-
-**Response:**
-```json
-{
-    "results": [
-        {
-            "linha": "4111111111111111|12|2025|123",
-            "status": "LIVE",
-            "mensagem": "LIVE — mastercard final 1111",
-            "tempo_ms": 1234
-        },
-        {
-            "linha": "5555555555554444|06|2026|456",
-            "status": "DIE",
-            "mensagem": "DIE — Não foi possível salvar o cartão",
-            "tempo_ms": 2456
-        }
-    ]
-}
-```
 
 ## Fluxo de Validação
 
