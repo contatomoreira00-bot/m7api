@@ -127,11 +127,13 @@ async function scanLine(linha, cookies) {
       return { linha: String(linha), status: 'ERROR', mensagem: 'Formato inválido', tempo_ms: 0 }
     }
 
-    const [numero, mes, ano, cvv] = linha.split('|').map(s => s.trim()).slice(0, 4)
+    const [numero, mes, anoRaw, cvv] = linha.split('|').map(s => s.trim()).slice(0, 4)
 
-    if (!numero || !mes || !ano || !cvv) {
+    if (!numero || !mes || !anoRaw || !cvv) {
       return { linha, status: 'ERROR', mensagem: 'Formato: CC|MM|AAAA|CVV', tempo_ms: elapsed() }
     }
+
+    const ano = anoRaw.length === 2 ? `20${anoRaw}` : anoRaw
 
     if (!validateCard(numero, mes, ano, cvv)) {
       return { linha, status: 'ERROR', mensagem: 'Cartão inválido', tempo_ms: elapsed() }
