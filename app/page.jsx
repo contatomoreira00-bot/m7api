@@ -23,6 +23,15 @@ export default function Home() {
     }
   }
 
+  const getSavedProxy = () => {
+    try {
+      const proxy = localStorage.getItem('suryadental_proxy')
+      return proxy || null
+    } catch {
+      return null
+    }
+  }
+
   const checkCookies = () => {
     setCookiesConfigured(getSavedCookies() !== null)
   }
@@ -61,13 +70,15 @@ export default function Home() {
       return
     }
 
+    const proxy = getSavedProxy()
+
     setLoading(true)
 
     try {
       const response = await fetch('/api/pagarme_scan', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ cards: cardList, cookies }),
+        body: JSON.stringify({ cards: cardList, cookies, proxy }),
       })
 
       if (!response.ok) {

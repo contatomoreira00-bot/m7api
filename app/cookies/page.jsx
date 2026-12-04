@@ -10,9 +10,12 @@ export default function CookiesPage() {
   const [manualCookies, setManualCookies] = useState('')
   const [isCapturing, setIsCapturing] = useState(false)
   const [debug, setDebug] = useState('')
+  const [proxyInput, setProxyInput] = useState('')
+  const [proxyConfigured, setProxyConfigured] = useState(false)
 
   useEffect(() => {
     checkCookiesStatus()
+    checkProxyStatus()
 
     const handleMessage = (event) => {
       if (event.origin !== window.location.origin) return
@@ -45,6 +48,65 @@ export default function CookiesPage() {
       setStatus('idle')
       setDebug(`Erro: ${err.message}`)
     }
+  }
+
+  const checkProxyStatus = () => {
+    try {
+      const proxy = localStorage.getItem('suryadental_proxy')
+      if (proxy) {
+        setProxyConfigured(true)
+        setProxyInput(proxy)
+      }
+    } catch (err) {
+      console.error('Erro ao verificar proxy:', err)
+    }
+  }
+
+  const parseProxy = (input) => {
+    // Formato: host:porta:username:password
+    const parts = input.trim().split(':')
+    if (parts.length !== 4) {
+      throw new Error('Formato inválido. Use: host:porta:username:password')
+    }
+    const [host, port, username, password] = parts
+    if (!host || !port || !username || !password) {
+      throw new Error('Todos os campos (host, porta, username, password) são obrigatórios')
+    }
+    if (isNaN(parseInt(port))) {
+      throw new Error('Porta deve ser um número')
+    }
+    return { host, port, username, password }
+  }
+
+  const handleSaveProxy = () => {
+    try {
+      if (!proxyInput.trim()) {
+        setProxyConfigured(false)
+        localStorage.removeItem('suryadental_proxy')
+        setStatus('idle')
+        setMessage('Proxy removido')
+        return
+      }
+
+      const proxy = parseProxy(proxyInput)
+      localStorage.setItem('suryadental_proxy', proxyInput)
+      setProxyConfigured(true)
+      setStatus('success')
+      setMessage(`✓ Proxy configurado: ${proxy.host}:${proxy.port}`)
+      setDebug(`Host: ${proxy.host}, Porta: ${proxy.port}, User: ${proxy.username}`)
+    } catch (err) {
+      setStatus('error')
+      setMessage(`❌ ${err.message}`)
+      setProxyConfigured(false)
+    }
+  }
+
+  const handleRemoveProxy = () => {
+    localStorage.removeItem('suryadental_proxy')
+    setProxyInput('')
+    setProxyConfigured(false)
+    setStatus('idle')
+    setMessage('Proxy removido')
   }
 
   const parseCookies = (input) => {
@@ -293,6 +355,84 @@ export default function CookiesPage() {
             '📱 Abrir Suryadental & Capturar'
           )}
         </button>
+
+        {/* Divisor */}
+        <div style={{
+          textAlign: 'center',
+          marginBottom: '2rem',
+          color: '#64748b',
+          fontSize: '0.9rem'
+        }}>
+          ━━━━━ OU ━━━━━
+        </div>
+
+        {/* Proxy Configuration */}
+        <div style={{ marginBottom: '2rem' }}>
+          <h3 style={{ color: '#f1f5f9', marginBottom: '1rem', fontSize: '1rem' }}>
+            🌐 Proxy Residencial (Opcional)
+          </h3>
+
+          <label style={{ display: 'block', marginBottom: '0.5rem', color: '#cbd5e1', fontSize: '0.9rem' }}>
+            Cole o proxy neste formato:
+          </label>
+          <code style={{
+            display: 'block',
+            padding: '0.75rem',
+            background: '#1e293b',
+            borderRadius: '4px',
+            marginBottom: '1rem',
+            fontSize: '0.85rem',
+            color: '#94a3b8'
+          }}>
+            host:porta:username:password
+          </code>
+
+          <textarea
+            value={proxyInput}
+            onChange={(e) => setProxyInput(e.target.value)}
+            placeholder="sv1.example.com:10000:user123:pass456"
+            style={{
+              fontFamily: 'monospace',
+              fontSize: '0.85rem',
+              minHeight: '60px',
+              marginBottom: '1rem'
+            }}
+          />
+
+          <div style={{ display: 'flex', gap: '1rem' }}>
+            <button
+              onClick={handleSaveProxy}
+              style={{ flex: 1 }}
+            >
+              {proxyConfigured ? '🔄 Atualizar Proxy' : '✓ Salvar Proxy'}
+            </button>
+            {proxyConfigured && (
+              <button
+                onClick={handleRemoveProxy}
+                style={{
+                  flex: 1,
+                  background: '#ef4444',
+                  cursor: 'pointer'
+                }}
+              >
+                ✕ Remover Proxy
+              </button>
+            )}
+          </div>
+
+          {proxyConfigured && (
+            <div style={{
+              marginTop: '1rem',
+              padding: '0.75rem',
+              background: '#064e3b',
+              borderRadius: '4px',
+              color: '#10b981',
+              fontSize: '0.9rem'
+            }}>
+              ✓ Proxy ativo: {proxyInput.split(':')[0]}:{proxyInput.split(':')[1]}
+            </div>
+          )}
+        </div>
 
         {/* Divisor */}
         <div style={{
