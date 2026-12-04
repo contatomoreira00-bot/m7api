@@ -5,8 +5,10 @@
  * Roda localmente, no navegador real — sem bloqueios de IP de servidor
  *
  * Fluxo (baseado em suryadental.com.br/account/cards):
- *   1. Abre /account/cards com seus cookies
- *   2. Clica em "Adicionar novo cartão"
+ *   1. Abre o site e pausa para você fazer login manualmente
+ *      (sem cookies: é o mesmo navegador onde você vai resolver o captcha,
+ *      então fazer login nele é tão fácil quanto colar cookies)
+ *   2. Para cada cartão: vai em /account/cards, clica em "Adicionar novo cartão"
  *   3. Preenche o modal: Número, Nome, Validade, CVV
  *   4. Pausa para você resolver o reCAPTCHA manualmente
  *   5. Clica em "Adicionar cartão"
@@ -51,71 +53,6 @@ function readMultilineInput(prompt) {
     }
     rl.on('line', onLine)
   })
-}
-
-// Mesmo parser usado em app/cookies/page.jsx: aceita JSON, ou a tabela colada
-// do DevTools (Application > Cookies), onde um cookie pode aparecer como
-// "Nome" sozinho seguido de domain/expires/httpOnly/path/samesite/secure/value
-// nas linhas seguintes.
-function parseCookiesText(input) {
-  try {
-    const json = JSON.parse(input)
-    if (typeof json === 'object' && json !== null && !Array.isArray(json) && Object.keys(json).length > 0) {
-      return json
-    }
-  } catch {}
-
-  const cookies = {}
-  const META_KEYS = new Set(['domain', 'expires', 'httponly', 'path', 'samesite', 'secure', 'value'])
-  const stripQuotes = (v) => v.trim().replace(/^(["'])(.*)\1$/, '$2')
-
-  let pendingName = null
-
-  for (const rawLine of input.split('\n')) {
-    const trimmed = rawLine.trim()
-    if (!trimmed) continue
-
-    let key = null
-    let value = ''
-
-    const tabMatch = trimmed.match(/^([^\t]+)\t+(.*)$/)
-    const spaceMatch = !tabMatch && trimmed.match(/^(\S+)\s{2,}(.+)$/)
-    const equalMatch = !tabMatch && !spaceMatch && trimmed.match(/^([^=]+)=(.+)$/)
-
-    if (tabMatch) {
-      key = tabMatch[1].trim()
-      value = tabMatch[2].trim()
-    } else if (spaceMatch) {
-      key = spaceMatch[1].trim()
-      value = spaceMatch[2].trim()
-    } else if (equalMatch) {
-      key = equalMatch[1].trim()
-      value = decodeURIComponent(equalMatch[2].trim())
-    } else {
-      key = trimmed
-      value = ''
-    }
-
-    const keyLower = key.toLowerCase()
-
-    if (META_KEYS.has(keyLower)) {
-      if (keyLower === 'value' && pendingName) {
-        cookies[pendingName] = stripQuotes(value)
-        pendingName = null
-      }
-      continue
-    }
-
-    if (!value) {
-      pendingName = key
-      continue
-    }
-
-    cookies[key] = stripQuotes(value)
-    pendingName = null
-  }
-
-  return Object.keys(cookies).length > 0 ? cookies : null
 }
 
 async function validateOneCard(page, cardLine) {
@@ -207,35 +144,17 @@ async function main() {
   }
   console.log(`\n✓ ${cards.length} cartão(ões) para validar`)
 
-  const cookiesInput = await readMultilineInput(
-    '\n2. Cole os cookies — tanto JSON quanto a tabela copiada do DevTools\n' +
-    '   (Application > Cookies) funcionam. Pressione Enter numa linha em\n' +
-    '   branco quando terminar:'
-  )
-  const cookies = parseCookiesText(cookiesInput)
-  if (!cookies) {
-    console.log('❌ Não consegui reconhecer os cookies colados')
-    rl.close()
-    process.exit(1)
-  }
-  console.log(`✓ ${Object.keys(cookies).length} cookies reconhecidos (${Object.keys(cookies).slice(0, 5).join(', ')}...)`)
-
-  rl.close()
-
-  console.log('\n⏳ Abrindo navegador (visível, para você resolver o reCAPTCHA)...')
+  console.log('\n⏳ Abrindo navegador...')
   const browser = await chromium.launch({ headless: false })
   const context = await browser.newContext()
   const page = await context.newPage()
 
-  if (cookies && Object.keys(cookies).length > 0) {
-    const cookieObjects = Object.entries(cookies).map(([name, value]) => ({
-      name,
-      value,
-      domain: '.suryadental.com.br',
-      path: '/',
-    }))
-    await context.addCookies(cookieObjects)
-  }
+  await page.goto('https://www.suryadental.com.br/', { waitUntil: 'domcontentloaded', timeout: 30000 })
+
+  console.log('\n  👉 Faça login normalmente na janela do navegador que abriu.')
+  await waitForEnter('  Quando estiver logado, pressione Enter aqui para continuar...\n')
+
+  rl.close()
 
   const results = []
 
